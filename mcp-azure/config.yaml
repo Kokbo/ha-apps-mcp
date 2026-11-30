@@ -1,25 +1,22 @@
 name: MCP Azure Server
-version: "1.1.1"
+version: "1.2.0"
 slug: mcp-azure
-description: Microsoft's Azure + Azure DevOps MCP servers via Streamable HTTP, signed in with your own az login
+description: Microsoft's Azure + Azure DevOps MCP servers via Streamable HTTP, signed in with az login or an Azure DevOps PAT
 url: https://github.com/Kokbo/ha-apps-mcp
 arch:
   - aarch64
   - amd64
-host_network: true
 ports:
   3005/tcp: 3005
 ports_description:
   3005/tcp: MCP Streamable HTTP server
 options:
-  port: 3005
   api_key: ""
   azure_enabled: true
   devops_organization: ""
   devops_projects: []
   read_only: true
 schema:
-  port: int
   api_key: password
   azure_enabled: bool?
   devops_organization: str
@@ -28,4 +25,3 @@ schema:
     - str
   tenant: str?
   read_only: bool
-init: false

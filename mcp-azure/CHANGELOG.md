@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- **Breaking:** no longer uses host networking, and the `port` option is gone. The port inside the app is fixed at 3005; change the port on the host under **Network** if needed. Clients keep using `http://localhost:3005/...`.
+- Health check: Home Assistant now shows whether the app is healthy (Docker `HEALTHCHECK`). It stays healthy while the device-code login is pending, so the watchdog doesn't restart the app mid-login.
+- The `devops_organization` and `tenant` values no longer appear in the log, including the Azure DevOps server's own output.
+- Builds from a lockfile (`npm ci`), and the base image is pinned by digest.
+- Runs under Docker's init process (`init: false` removed), which cleans up finished child processes such as `az`.
+- A missing or malformed options file now stops the app with a clear message.
+- Option names and descriptions on the Configuration tab (`translations/en.yaml`).
+
 ## 1.1.1
 
 - Cap `top` at 5 for the Azure DevOps `search_code` tool, and show the limit in its schema. `search_code` downloads the full content of every result file (Git LFS included), and a call with `top: 20` made the DevOps server exit. If a call was capped, the result says so.

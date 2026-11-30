@@ -3,7 +3,7 @@
 #    amd64 + arm64).
 #  - @azure/mcp ships glibc-only native binaries in its npm platform packages
 #    (@azure/mcp-linux-x64 / -linux-arm64) and requires Node >= 22.
-FROM node:26-bookworm-slim
+FROM node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
 
 # Pinned versions. Bump deliberately (and update CHANGELOG / config.yaml version).
 # renovate: datasource=github-releases depName=Azure/azure-cli extractVersion=^azure-cli-(?<version>.+)$
@@ -46,12 +46,12 @@ RUN set -eux; \
 
 WORKDIR /app
 
-COPY package.json ./
-# Installs the pinned MCP servers locally (same pattern as the other addons).
-# The azmcp --version call fails the build if npm skipped the native platform
-# package, so nothing is downloaded at runtime.
+COPY package.json package-lock.json ./
+# Installs the pinned MCP servers locally from the lockfile (same pattern as
+# the other apps). The azmcp --version call fails the build if npm skipped the
+# native platform package, so nothing is downloaded at runtime.
 RUN set -eux; \
-    npm install --omit=dev --no-audit --no-fund; \
+    npm ci --omit=dev --no-audit --no-fund; \
     test -x node_modules/.bin/azmcp; \
     test -x node_modules/.bin/mcp-server-azuredevops; \
     node_modules/.bin/azmcp --version; \
@@ -60,5 +60,9 @@ RUN set -eux; \
 COPY src/ ./src/
 COPY run.sh /
 RUN chmod +x /run.sh
+
+# Longer start period: both upstream MCP servers start after the HTTP server.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
+  CMD ["node", "/app/src/healthcheck.js"]
 
 CMD ["/run.sh"]

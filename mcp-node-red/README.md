@@ -1,6 +1,6 @@
 # MCP Node-RED Server
 
-Home Assistant addon for managing Node-RED flows via a Streamable HTTP MCP server.
+Home Assistant app for managing Node-RED flows via a Streamable HTTP MCP server.
 
 ## What it does
 
@@ -17,26 +17,6 @@ Custom MCP server that calls the Node-RED admin HTTP API and exposes flow manage
 | `inject_node(node_id)` | Trigger an inject node |
 | `get_nodes` | List all installed node types |
 
-## Configuration
+## Documentation
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `port` | `3003` | HTTP port for the MCP server |
-| `api_key` | `""` (**required**) | Bearer token clients must send (`Authorization: Bearer <api_key>`). The addon won't start without it |
-| `node_red_url` | `http://localhost:1880` | Node-RED admin API base URL |
-| `node_red_user` | `""` | Node-RED username (leave empty if auth disabled) |
-| `node_red_password` | `""` | Node-RED password (leave empty if auth disabled) |
-
-## Authentication
-
-If `node_red_user` and `node_red_password` are set, the server obtains a bearer token via `POST /auth/token` and includes it in all subsequent requests. Leave both empty if Node-RED authentication is disabled (the default).
-
-## Open WebUI connection
-
-```
-http://localhost:3003/mcp
-```
-
-Set **Auth** to `Bearer` with the addon's `api_key`. Generate a key with `openssl rand -hex 32`.
-
-**Never expose port 3003 to the internet.** With `host_network` it is reachable from your LAN, and the `api_key` is the only thing protecting it.
+Installation, options, network, backups, the Open WebUI connection and troubleshooting are in [DOCS.md](./DOCS.md), which Home Assistant also shows on the app's **Documentation** tab.

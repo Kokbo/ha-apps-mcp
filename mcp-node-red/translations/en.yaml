@@ -1,0 +1,21 @@
+configuration:
+  port:
+    name: Port
+    description: >-
+      Port on the host for the MCP endpoint (the app uses host networking).
+  api_key:
+    name: API key
+    description: >-
+      Bearer token that clients must send (Authorization: Bearer <key>).
+      Required; generate one with `openssl rand -hex 32`.
+  node_red_url:
+    name: Node-RED URL
+    description: Base URL of the Node-RED admin API, for example http://localhost:1880.
+  node_red_user:
+    name: Node-RED user
+    description: Admin user, if Node-RED's adminAuth is enabled.
+  node_red_password:
+    name: Node-RED password
+    description: Password of that user.
+network:
+  3003/tcp: MCP Streamable HTTP endpoint (/mcp)

@@ -18,9 +18,27 @@ import requests
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 
-with open("/data/options.json") as f:
-    config = json.load(f)
 
+def read_options():
+    """Read /data/options.json, failing loudly.
+
+    The parser's message is left out on purpose: it can quote option values.
+    """
+    try:
+        with open("/data/options.json", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as error:
+        reason = "invalid JSON" if isinstance(error, ValueError) else type(error).__name__
+        print(
+            f"ERROR: could not read /data/options.json ({reason}). Check the app's Configuration tab.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+config = read_options()
+
+# Host networking: the port option is the port on the host.
 PORT = config.get("port", 3004)
 INFLUXDB_URL = config.get("influxdb_url", "http://localhost:8086").rstrip("/")
 DEFAULT_DATABASE = config.get("influxdb_database", "homeassistant")

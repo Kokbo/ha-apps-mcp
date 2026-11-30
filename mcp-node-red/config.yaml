@@ -1,10 +1,13 @@
 name: MCP Node-RED Server
-version: "1.1.1"
+version: "1.2.0"
 slug: mcp-node-red
 description: MCP server for Node-RED flow management via Streamable HTTP
 url: https://github.com/Kokbo/ha-apps-mcp
 arch:
   - aarch64
+  - amd64
+# Host networking so the default node_red_url (http://localhost:1880) reaches
+# a Node-RED that listens on the host. See DOCS.md.
 host_network: true
 ports:
   3003/tcp: 3003
@@ -17,9 +20,8 @@ options:
   node_red_user: ""
   node_red_password: ""
 schema:
-  port: int
+  port: port
   api_key: password
-  node_red_url: str
-  node_red_user: str
-  node_red_password: str
-init: false
+  node_red_url: url
+  node_red_user: str?
+  node_red_password: password?

@@ -16,8 +16,22 @@ name="smoke-${addon}"
 key="smoke-test-key"
 
 config_yaml="${addon}/config.yaml"
-port=$(sed -n 's/^  port: \([0-9][0-9]*\)$/\1/p' "${config_yaml}" | head -n 1)
-[[ -n "${port}" ]] || { echo "No default port in ${config_yaml}" >&2; exit 1; }
+# The first entry under `ports:` (container port = default host port).
+port=$(sed -n 's#^  \([0-9][0-9]*\)/tcp: [0-9][0-9]*$#\1#p' "${config_yaml}" | head -n 1)
+[[ -n "${port}" ]] || { echo "No port under ports: in ${config_yaml}" >&2; exit 1; }
+
+# Start the container the way Supervisor does: on the host network only when
+# the app asks for it, otherwise with its port published.
+if grep -q '^host_network: true$' "${config_yaml}"; then
+  net_args=(--network host)
+else
+  net_args=(-p "127.0.0.1:${port}:${port}")
+fi
+# Apps on the host network have a `port` option; the others a fixed port.
+has_port_option=false
+if grep -q '^  port: ' "${config_yaml}"; then
+  has_port_option=true
+fi
 
 requires_key=false
 if grep -q '^  api_key: password$' "${config_yaml}"; then
@@ -52,25 +66,31 @@ trap cleanup EXIT
 
 path=/mcp
 entrypoint=()
+# Option values that must never appear in the log (besides the secrets).
+log_values=()
 case "${addon}" in
   mcp-filesystem)
     options='{"allowed_paths": ["/config"]}'
     ;;
   mcp-git)
-    options='{"repo_path": "/config", "ssh_key_path": "/config/.ssh/id_rsa"}'
+    options='{"repo_path": "/config", "ssh_key_path": "/config/.ssh/smoke_test_key"}'
+    log_values=(/config/.ssh/smoke_test_key)
     git -C "${work}/config" init -q
     ;;
   mcp-node-red)
-    options='{"node_red_url": "http://127.0.0.1:1880", "node_red_user": "", "node_red_password": ""}'
+    options='{"node_red_url": "http://127.0.0.1:18801", "node_red_user": "smoke-test-user", "node_red_password": "smoke-test-password"}'
+    log_values=(http://127.0.0.1:18801 smoke-test-user smoke-test-password)
     ;;
   mcp-influxdb)
-    options='{"influxdb_url": "http://127.0.0.1:8086", "influxdb_database": "homeassistant", "influxdb_user": "", "influxdb_password": ""}'
+    options='{"influxdb_url": "http://127.0.0.1:18086", "influxdb_database": "smoke_test_db", "influxdb_user": "smoke-test-user", "influxdb_password": "smoke-test-password"}'
+    log_values=(http://127.0.0.1:18086 smoke_test_db smoke-test-user smoke-test-password)
     ;;
   mcp-azure)
     # run.sh blocks on an interactive `az login`; start the server directly
     # for the HTTP checks. A (fake) organization also starts the DevOps
     # upstream, so both stdio servers have to come up.
     options='{"devops_organization": "smoke-test-org", "devops_projects": [], "read_only": true}'
+    log_values=(smoke-test-org)
     path=/azure/mcp
     entrypoint=(--entrypoint node)
     ;;
@@ -82,13 +102,15 @@ esac
 
 write_options() {
   jq -n --argjson base "${options}" --argjson port "${port}" --arg key "$1" \
-    '$base + {port: $port, api_key: $key}' > "${work}/data/options.json"
+    --argjson with_port "${has_port_option}" \
+    '$base + {api_key: $key} + (if $with_port then {port: $port} else {} end)' \
+    > "${work}/data/options.json"
 }
 
 start() {
   local cmd=()
   if [[ "${addon}" = mcp-azure ]]; then cmd=(/app/src/server.js); fi
-  docker run -d --name "${name}" --network host \
+  docker run -d --name "${name}" "${net_args[@]}" \
     -v "${work}/data:/data" -v "${work}/config:/config" \
     "${entrypoint[@]}" "${image}" "${cmd[@]}" >/dev/null
 }
@@ -229,7 +251,7 @@ if [[ "${addon}" = mcp-azure ]]; then
 
   echo "--- run.sh without an az session must start a device-code login"
   cleanup
-  docker run -d --name "${name}" --network host \
+  docker run -d --name "${name}" "${net_args[@]}" \
     -v "${work}/data:/data" -v "${work}/config:/config" "${image}" >/dev/null
   if wait_for_log 'enter the code [A-Z0-9]+' 90; then
     echo "ok: device-code prompt shown"
@@ -239,13 +261,25 @@ if [[ "${addon}" = mcp-azure ]]; then
     annotate_warning "smoke test: ${addon}" "no device-code prompt within 90s (needs login.microsoftonline.com)"$'\n'"${logs}"
     echo "WARN: no device-code prompt within 90s" >&2
   fi
+  # No HTTP server runs during the login, but the app must not turn
+  # unhealthy: the Supervisor watchdog would restart it mid-login.
+  if [[ "${has_healthcheck}" == yes ]]; then
+    status=
+    for _ in $(seq 1 75); do
+      status=$(docker inspect -f '{{.State.Health.Status}}' "${name}")
+      [[ "${status}" == healthy || "${status}" == unhealthy ]] && break
+      sleep 1
+    done
+    [[ "${status}" == healthy ]] || fail "health status during the login is '${status}', expected healthy"
+    echo "ok: healthy while the login is pending"
+  fi
 
   echo "--- DevOps-only with a PAT: run.sh must skip az login"
   cleanup
   pat="smoke-test-fake-pat"
   options=$(jq -n --argjson base "${options}" --arg pat "${pat}" '$base + {azure_enabled: false, devops_pat: $pat}')
   write_options "${key}"
-  docker run -d --name "${name}" --network host \
+  docker run -d --name "${name}" "${net_args[@]}" \
     -v "${work}/data:/data" -v "${work}/config:/config" "${image}" >/dev/null
   wait_for_log 'no az login needed' 30 || fail "run.sh did not skip az login in DevOps-only PAT mode"
   wait_for_log '^\[devops\] Authentication: personal access token' 30 || fail "DevOps server did not use the PAT"
@@ -304,5 +338,13 @@ for secret in "${key}" "${pat:-}"; do
   fi
 done
 echo "ok: api_key${pat:+ and devops_pat} not in any log"
+
+# Option values are never logged either, only option names.
+for value in "${log_values[@]}"; do
+  if grep -Fq -- "${value}" "${work}/all.log"; then
+    fail "the option value '${value}' appears in the container log; log option names only"
+  fi
+done
+[[ "${#log_values[@]}" -eq 0 ]] || echo "ok: option values (${#log_values[@]} checked) not in any log"
 
 echo "PASS: ${addon}"

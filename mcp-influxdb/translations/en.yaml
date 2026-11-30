@@ -1,0 +1,24 @@
+configuration:
+  port:
+    name: Port
+    description: >-
+      Port on the host for the MCP endpoint (the app uses host networking).
+  api_key:
+    name: API key
+    description: >-
+      Bearer token that clients must send (Authorization: Bearer <key>).
+      Required; generate one with `openssl rand -hex 32`.
+  influxdb_url:
+    name: InfluxDB URL
+    description: Base URL of InfluxDB 1.8.x, for example http://localhost:8086.
+  influxdb_database:
+    name: Database
+    description: Default database for queries.
+  influxdb_user:
+    name: InfluxDB user
+    description: User, if InfluxDB authentication is enabled.
+  influxdb_password:
+    name: InfluxDB password
+    description: Password of that user.
+network:
+  3004/tcp: MCP Streamable HTTP endpoint (/mcp)

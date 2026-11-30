@@ -37,13 +37,10 @@ jobs:
           python3 -m pip install --user --quiet "yamllint==${YAMLLINT_VERSION}"
           yamllint --strict --format github .
 
-      # CI scripts use every optional check. The apps' run.sh scripts join
-      # --enable=all once they are reworked (that needs version bumps).
       - name: shellcheck
         run: |
           shellcheck --version
-          shellcheck -x --enable=all validate.sh .github/scripts/*.sh
-          shellcheck -x mcp-*/run.sh
+          shellcheck -x --enable=all mcp-*/run.sh validate.sh .github/scripts/*.sh
 
       - name: actionlint
         env:

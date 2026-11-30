@@ -1,0 +1,34 @@
+configuration:
+  api_key:
+    name: API key
+    description: >-
+      Bearer token that clients must send (Authorization: Bearer <key>).
+      Required; generate one with `openssl rand -hex 32`.
+  azure_enabled:
+    name: Azure MCP Server
+    description: >-
+      Serve /azure/mcp. Needs a device-code az login. Turn off to run only
+      Azure DevOps.
+  devops_organization:
+    name: Azure DevOps organization
+    description: >-
+      The <org> in https://dev.azure.com/<org>. Empty disables the Azure
+      DevOps server.
+  devops_pat:
+    name: Azure DevOps personal access token
+    description: >-
+      Optional. When set, the Azure DevOps server uses this token instead
+      of az login. Give it read-only scopes for this organization only.
+  devops_projects:
+    name: Default projects
+    description: Projects the model should use when you don't name one.
+  tenant:
+    name: Tenant ID
+    description: Optional Entra tenant ID, if your account has more than one tenant.
+  read_only:
+    name: Read-only
+    description: >-
+      Only expose tools that don't change anything. Turn off only if you
+      really need write access.
+network:
+  3005/tcp: MCP Streamable HTTP endpoints (/azure/mcp and /devops/mcp)
