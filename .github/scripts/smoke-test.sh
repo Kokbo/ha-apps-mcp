@@ -27,6 +27,10 @@ if grep -q '^host_network: true$' "${config_yaml}"; then
 else
   net_args=(-p "127.0.0.1:${port}:${port}")
 fi
+# Supervisor runs Docker's init as PID 1 unless the app sets `init: false`.
+if ! grep -q '^init: false$' "${config_yaml}"; then
+  net_args+=(--init)
+fi
 # Apps on the host network have a `port` option; the others a fixed port.
 has_port_option=false
 if grep -q '^  port: ' "${config_yaml}"; then
