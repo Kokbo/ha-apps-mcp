@@ -5,6 +5,9 @@
 # when the addon's schema has one.
 #
 # Usage: smoke-test.sh <addon-dir> <image>
+
+# wait_for_log and mcp_session are used as conditions on purpose.
+# shellcheck disable=SC2310
 set -euo pipefail
 
 addon=${1:?addon directory}
@@ -14,7 +17,7 @@ key="smoke-test-key"
 
 config_yaml="${addon}/config.yaml"
 port=$(sed -n 's/^  port: \([0-9][0-9]*\)$/\1/p' "${config_yaml}" | head -n 1)
-[ -n "${port}" ] || { echo "No default port in ${config_yaml}" >&2; exit 1; }
+[[ -n "${port}" ]] || { echo "No default port in ${config_yaml}" >&2; exit 1; }
 
 requires_key=false
 if grep -q '^  api_key: password$' "${config_yaml}"; then
@@ -36,8 +39,12 @@ work=$(mktemp -d)
 mkdir -p "${work}/data" "${work}/config"
 
 cleanup() {
+  local logs
+  logs=$(docker logs "${name}" 2>&1 || true)
+  # Keep every phase's log for the "no secrets in the log" check.
+  printf '%s\n' "${logs}" >> "${work}/all.log"
   echo "::group::Container log (${name})"
-  docker logs "${name}" 2>&1 || true
+  printf '%s\n' "${logs}"
   echo "::endgroup::"
   docker rm -f "${name}" >/dev/null 2>&1 || true
 }
@@ -80,7 +87,7 @@ write_options() {
 
 start() {
   local cmd=()
-  if [ "${addon}" = mcp-azure ]; then cmd=(/app/src/server.js); fi
+  if [[ "${addon}" = mcp-azure ]]; then cmd=(/app/src/server.js); fi
   docker run -d --name "${name}" --network host \
     -v "${work}/data:/data" -v "${work}/config:/config" \
     "${entrypoint[@]}" "${image}" "${cmd[@]}" >/dev/null
@@ -96,48 +103,82 @@ http_code() {
     "http://127.0.0.1:${port}${path}" || true
 }
 
-if [ "${requires_key}" = true ]; then
+if [[ "${requires_key}" = true ]]; then
   echo "--- An empty api_key must stop the addon from starting"
   write_options ""
   start
+  running=true
   for _ in $(seq 1 60); do
-    [ "$(docker inspect -f '{{.State.Running}}' "${name}")" = false ] && break
+    running=$(docker inspect -f '{{.State.Running}}' "${name}")
+    [[ "${running}" = false ]] && break
     sleep 1
   done
-  if [ "$(docker inspect -f '{{.State.Running}}' "${name}")" != false ]; then
+  if [[ "${running}" != false ]]; then
     fail "addon is still running with an empty api_key"
   fi
   rc=$(docker inspect -f '{{.State.ExitCode}}' "${name}")
-  [ "${rc}" != 0 ] || fail "exited 0 with an empty api_key"
+  [[ "${rc}" != 0 ]] || fail "exited 0 with an empty api_key"
   echo "ok: exited with code ${rc}"
   cleanup
 fi
 
+# wait_until_up: wait until ${path} answers, failing if the container exits.
+# Sets ${code} to the HTTP status of an initialize request with the key.
+wait_until_up() {
+  local running rc
+  code=000
+  for _ in $(seq 1 120); do
+    running=$(docker inspect -f '{{.State.Running}}' "${name}")
+    if [[ "${running}" != true ]]; then
+      rc=$(docker inspect -f '{{.State.ExitCode}}' "${name}")
+      fail "container exited during startup (exit code ${rc})"
+    fi
+    code=$(http_code -H "Authorization: Bearer ${key}")
+    [[ "${code}" != 000 ]] && break
+    sleep 1
+  done
+}
+
 echo "--- Start with an api_key and wait for ${path} on port ${port}"
 write_options "${key}"
 start
-code=000
-for _ in $(seq 1 120); do
-  if [ "$(docker inspect -f '{{.State.Running}}' "${name}")" != true ]; then
-    fail "container exited during startup (exit code $(docker inspect -f '{{.State.ExitCode}}' "${name}"))"
-  fi
-  code=$(http_code -H "Authorization: Bearer ${key}")
-  [ "${code}" != 000 ] && break
-  sleep 1
-done
+wait_until_up
 
 echo "initialize with the key: HTTP ${code}"
-[ "${code}" = 200 ] || fail "initialize with the key returned HTTP ${code}, expected 200"
+[[ "${code}" = 200 ]] || fail "initialize with the key returned HTTP ${code}, expected 200"
 
-if [ "${requires_key}" = true ]; then
+if [[ "${requires_key}" = true ]]; then
   for header in "" "Authorization: Bearer " "Authorization: Bearer wrong-key"; do
-    if [ -n "${header}" ]; then code=$(http_code -H "${header}"); else code=$(http_code); fi
+    if [[ -n "${header}" ]]; then code=$(http_code -H "${header}"); else code=$(http_code); fi
     echo "initialize with '${header:-no header}': HTTP ${code}"
-    [ "${code}" = 401 ] || fail "initialize with '${header:-no header}' returned HTTP ${code}, expected 401"
+    [[ "${code}" = 401 ]] || fail "initialize with '${header:-no header}' returned HTTP ${code}, expected 401"
   done
 else
   echo "note: ${config_yaml} has no api_key option; auth checks skipped"
 fi
+
+# Supervisor marks an app healthy or unhealthy from the image's HEALTHCHECK.
+has_healthcheck=$(docker image inspect -f '{{if .Config.Healthcheck}}yes{{end}}' "${image}")
+if [[ "${has_healthcheck}" == yes ]]; then
+  echo "--- The image's HEALTHCHECK must report healthy"
+  status=
+  for _ in $(seq 1 150); do
+    status=$(docker inspect -f '{{.State.Health.Status}}' "${name}")
+    [[ "${status}" == healthy || "${status}" == unhealthy ]] && break
+    sleep 1
+  done
+  [[ "${status}" == healthy ]] || fail "health status is '${status}', expected healthy"
+  echo "ok: container is healthy"
+else
+  echo "note: the image has no HEALTHCHECK; health check skipped"
+fi
+
+echo "--- A container recreated with the same /data must start again"
+cleanup
+start
+wait_until_up
+[[ "${code}" == 200 ]] || fail "after recreating the container, initialize returned HTTP ${code}, expected 200"
+echo "ok: recreated container answers (HTTP ${code})"
 
 # mcp_post <session id> <json>: POST one JSON-RPC message to ${path}.
 mcp_post() {
@@ -159,7 +200,7 @@ mcp_session() {
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1"}}}' \
     "http://127.0.0.1:${port}${path}" || true)
   sid=$(sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: *\([^[:space:]]*\).*/\1/p' <<<"${headers}")
-  [ -n "${sid}" ] || return 1
+  [[ -n "${sid}" ]] || return 1
   mcp_post "${sid}" '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null
   echo "${sid}"
 }
@@ -177,7 +218,7 @@ wait_for_log() {
   return 1
 }
 
-if [ "${addon}" = mcp-azure ]; then
+if [[ "${addon}" = mcp-azure ]]; then
   # The HTTP endpoint answers before the stdio servers are up, so a server
   # that crashes at start (e.g. azmcp without ICU) would otherwise pass.
   echo "--- Both upstream MCP servers must report Ready"
@@ -214,13 +255,14 @@ if [ "${addon}" = mcp-azure ]; then
   echo "ok: az login skipped, [devops] Ready with a PAT"
   path=/devops/mcp
   code=$(http_code -H "Authorization: Bearer ${key}")
-  [ "${code}" = 200 ] || fail "PAT mode: ${path} with the key returned HTTP ${code}, expected 200"
+  [[ "${code}" = 200 ]] || fail "PAT mode: ${path} with the key returned HTTP ${code}, expected 200"
   path=/azure/mcp
   code=$(http_code -H "Authorization: Bearer ${key}")
-  [ "${code}" = 404 ] || fail "PAT mode: ${path} returned HTTP ${code}, expected 404 (azure_enabled is off)"
+  [[ "${code}" = 404 ]] || fail "PAT mode: ${path} returned HTTP ${code}, expected 404 (azure_enabled is off)"
   echo "ok: /devops/mcp 200, /azure/mcp 404"
   logs=$(docker logs "${name}" 2>&1 || true)
-  if grep -Fq -- "${pat}" <<<"${logs}" || grep -Fq -- "$(printf 'mcp-azure:%s' "${pat}" | base64)" <<<"${logs}"; then
+  pat_b64=$(printf 'mcp-azure:%s' "${pat}" | base64)
+  if grep -Fq -- "${pat}" <<<"${logs}" || grep -Fq -- "${pat_b64}" <<<"${logs}"; then
     fail "the PAT appears in the container log"
   fi
   if grep -Eq 'enter the code [A-Z0-9]+' <<<"${logs}"; then
@@ -252,11 +294,23 @@ if [ "${addon}" = mcp-azure ]; then
   restarted=false
   for _ in $(seq 1 90); do
     logs=$(docker logs "${name}" 2>&1 || true)
-    if [ "$(grep -c '^\[devops\] Ready' <<<"${logs}")" -ge 2 ]; then restarted=true; break; fi
+    ready=$(grep -c '^\[devops\] Ready' <<<"${logs}" || true)
+    if [[ "${ready}" -ge 2 ]]; then restarted=true; break; fi
     sleep 1
   done
-  [ "${restarted}" = true ] || fail "DevOps server did not come back after SIGKILL"
+  [[ "${restarted}" = true ]] || fail "DevOps server did not come back after SIGKILL"
   echo "ok: SIGKILL logged, DevOps server restarted"
 fi
+
+echo "--- Secret option values must never appear in any log"
+logs=$(docker logs "${name}" 2>&1 || true)
+printf '%s\n' "${logs}" >> "${work}/all.log"
+for secret in "${key}" "${pat:-}"; do
+  [[ -n "${secret}" ]] || continue
+  if grep -Fq -- "${secret}" "${work}/all.log"; then
+    fail "a secret option value appears in the container log"
+  fi
+done
+echo "ok: api_key${pat:+ and devops_pat} not in any log"
 
 echo "PASS: ${addon}"

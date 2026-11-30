@@ -29,8 +29,21 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y --no-install-recommends python3-yaml
           bash validate.sh
 
+      - name: yamllint
+        env:
+          # renovate: datasource=pypi depName=yamllint
+          YAMLLINT_VERSION: 1.38.0
+        run: |
+          python3 -m pip install --user --quiet "yamllint==${YAMLLINT_VERSION}"
+          yamllint --strict --format github .
+
+      # CI scripts use every optional check. The apps' run.sh scripts join
+      # --enable=all once they are reworked (that needs version bumps).
       - name: shellcheck
-        run: shellcheck -x mcp-*/run.sh validate.sh .github/scripts/*.sh
+        run: |
+          shellcheck --version
+          shellcheck -x --enable=all validate.sh .github/scripts/*.sh
+          shellcheck -x mcp-*/run.sh
 
       - name: actionlint
         env:
@@ -46,6 +59,45 @@ jobs:
           dockerfile: Dockerfile
           recursive: true
           config: .hadolint.yaml
+
+  app-lint:
+    name: App config (${{ matrix.app }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [mcp-azure, mcp-filesystem, mcp-git, mcp-influxdb, mcp-node-red]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Home Assistant app linter
+        uses: frenck/action-addon-linter@d51677290aef26cdfc835271dd3c7343ce502809 # v2.21.2
+        with:
+          path: ./${{ matrix.app }}
+
+  versions:
+    name: Version & changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check version bumps and changelog entries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: .github/scripts/check-versions.sh "${BASE_SHA}"
 
   build:
     name: Build & smoke test (${{ matrix.addon }})
@@ -66,6 +118,7 @@ jobs:
       # them for the runner's architecture: the Dockerfiles are arch-neutral,
       # so this catches broken bases, dependency bumps and startup crashes.
       - name: Build image
+        id: build
         env:
           ADDON: ${{ matrix.addon }}
         run: .github/scripts/build-image.sh "${ADDON}" "ci/${ADDON}:test"
@@ -74,3 +127,15 @@ jobs:
         env:
           ADDON: ${{ matrix.addon }}
         run: .github/scripts/smoke-test.sh "${ADDON}" "ci/${ADDON}:test"
+
+      # Report only: findings land in the job summary and never fail CI.
+      # A wrong checksum does fail: when Renovate bumps TRIVY_VERSION, copy
+      # the new SHA-256 from the release's trivy_<version>_checksums.txt.
+      - name: Trivy (report only)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          ADDON: ${{ matrix.addon }}
+          # renovate: datasource=github-releases depName=aquasecurity/trivy
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: .github/scripts/trivy-scan.sh "${ADDON}" "ci/${ADDON}:test"
