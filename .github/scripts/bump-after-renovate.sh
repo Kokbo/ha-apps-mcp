@@ -17,7 +17,7 @@ DRY_RUN=${DRY_RUN:-false}
 #    so hand merges of Renovate PRs count too.
 pr_json=$(gh api "repos/${REPO}/commits/${SHA}/pulls" \
   --jq '[.[] | select(.head.ref | startswith("renovate/"))] | first // empty')
-if [ -z "${pr_json}" ]; then
+if [[ -z "${pr_json}" ]]; then
   echo "Commit ${SHA} is not from a Renovate PR; nothing to do."
   exit 0
 fi
@@ -27,12 +27,12 @@ echo "Commit ${SHA} comes from Renovate PR #${pr_number}: ${pr_title}"
 
 # 2. Which addons did it touch, and did it already change their version?
 parent="${SHA}^1"
-mapfile -t touched < <(git diff --name-only "${parent}" "${SHA}" \
-  | sed -n 's#^\(mcp-[^/]*\)/.*#\1#p' | sort -u)
+changed=$(git diff --name-only "${parent}" "${SHA}")
+mapfile -t touched < <(sed -n 's#^\(mcp-[^/]*\)/.*#\1#p' <<<"${changed}" | sort -u || true)
 
 addons=()
 for addon in "${touched[@]}"; do
-  [ -f "${addon}/config.yaml" ] || continue
+  [[ -f "${addon}/config.yaml" ]] || continue
   if git diff "${parent}" "${SHA}" -- "${addon}/config.yaml" | grep -qE '^[-+]version:'; then
     echo "${addon}: the PR already changed the version; skipping."
     continue
@@ -40,7 +40,7 @@ for addon in "${touched[@]}"; do
   addons+=("${addon}")
 done
 
-if [ "${#addons[@]}" -eq 0 ]; then
+if [[ "${#addons[@]}" -eq 0 ]]; then
   echo "No addon needs a version bump."
   exit 0
 fi
@@ -58,13 +58,13 @@ apply_bumps() {
     current=$(sed -n 's/^version: "\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "${addon}/config.yaml")
     next=$(bump_patch "${current}")
     sed -i "s/^version: .*/version: \"${next}\"/" "${addon}/config.yaml"
-    if [ -f "${addon}/package.json" ]; then
+    if [[ -f "${addon}/package.json" ]]; then
       tmp=$(mktemp)
       jq --arg v "${next}" '.version = $v' "${addon}/package.json" > "${tmp}"
       mv "${tmp}" "${addon}/package.json"
     fi
     changelog="${addon}/CHANGELOG.md"
-    [ -f "${changelog}" ] || printf '# Changelog\n' > "${changelog}"
+    [[ -f "${changelog}" ]] || printf '# Changelog\n' > "${changelog}"
     tmp=$(mktemp)
     {
       head -n 1 "${changelog}"
@@ -84,12 +84,13 @@ for attempt in 1 2 3; do
   bumped=$(apply_bumps)
   echo "${bumped}"
   git add -- "${addons[@]}"
+  summary=$(awk '{printf "%s%s to %s", (NR > 1 ? ", " : ""), $1, $2}' <<<"${bumped}")
   {
-    printf 'Bump %s after #%s\n\n' "$(awk '{printf "%s%s to %s", (NR > 1 ? ", " : ""), $1, $2}' <<<"${bumped}")" "${pr_number}"
+    printf 'Bump %s after #%s\n\n' "${summary}" "${pr_number}"
     printf 'Renovate PR #%s: %s\n' "${pr_number}" "${pr_title}"
   } | git commit -q -F -
 
-  if [ "${DRY_RUN}" = true ]; then
+  if [[ "${DRY_RUN}" = true ]]; then
     git log -1 --stat
     exit 0
   fi
