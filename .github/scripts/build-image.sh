@@ -13,6 +13,7 @@ tag=${2:?image tag}
 
 log=$(mktemp)
 if ! docker build --pull --progress=plain -t "${tag}" "${addon}" 2>&1 | tee "${log}"; then
-  annotate_error "docker build failed: ${addon}" "$(tail -n 40 "${log}")"
+  last_lines=$(tail -n 40 "${log}")
+  annotate_error "docker build failed: ${addon}" "${last_lines}"
   exit 1
 fi
