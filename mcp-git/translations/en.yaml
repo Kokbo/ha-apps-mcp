@@ -1,0 +1,16 @@
+configuration:
+  api_key:
+    name: API key
+    description: >-
+      Bearer token that clients must send (Authorization: Bearer <key>).
+      Required; generate one with `openssl rand -hex 32`.
+  repo_path:
+    name: Repository path
+    description: Path of the git repository inside the app, usually /config.
+  ssh_key_path:
+    name: SSH key path
+    description: >-
+      Private key used for git push and pull over SSH, as a path inside
+      the app (for example /config/.ssh/id_rsa).
+network:
+  3002/tcp: MCP Streamable HTTP endpoint (/mcp)

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- **Breaking:** no longer uses host networking, and the `port` option is gone. The port inside the app is fixed at 3005; change the port on the host under **Network** if needed. Clients keep using `http://localhost:3005/...`.
+- Health check: Home Assistant now shows whether the app is healthy (Docker `HEALTHCHECK`). It stays healthy while the device-code login is pending, so the watchdog doesn't restart the app mid-login.
+- The `devops_organization` and `tenant` values no longer appear in the log, including the Azure DevOps server's own output.
+- Builds from a lockfile (`npm ci`), and the base image is pinned by digest.
+- Runs under Docker's init process (`init: false` removed), which cleans up finished child processes such as `az`.
+- A missing or malformed options file now stops the app with a clear message.
+- Option names and descriptions on the Configuration tab (`translations/en.yaml`).
+- Messages to the model and in the log say "app" instead of "addon" (Home Assistant renamed add-ons to apps).
+
 ## 1.1.2
 
 - Limit the size of every tool result passed to the client: text beyond `max_result_chars` (new optional option, default 100,000 characters) is cut off, and the result ends with a note telling the model to narrow its query. A `search_code` call returned about 15 MB (4.2 million tokens) of file content, more than any model's context window. The log shows `<tool>: result truncated …`, and the active limit at startup.

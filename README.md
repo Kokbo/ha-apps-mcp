@@ -36,7 +36,7 @@ http://localhost:3005/devops/mcp   # mcp-azure (Azure DevOps)
 
 > Every addon requires a bearer token: set `api_key` on the addon's Configuration tab (for example `openssl rand -hex 32`), then set **Auth** to `Bearer` with that key in your MCP client. The addons refuse to start with an empty `api_key`.
 >
-> **Never expose these ports to the internet.** They use `host_network`, so they're reachable from your LAN; the `api_key` is the only thing protecting them.
+> **Never expose these ports to the internet.** They're reachable from your LAN, and the `api_key` is the only thing protecting them.
 
 ### Open WebUI setup (read this before you spend an afternoon debugging)
 
@@ -45,7 +45,7 @@ In Open WebUI → **Settings → Tools → Add Tool Server**, configure each add
 | Field | Value | Why |
 |-------|-------|-----|
 | **Type** | `MCP (Streamable HTTP)` | These addons speak the MCP Streamable HTTP transport, **not** OpenAPI / not the legacy MCP SSE transport. |
-| **URL** | `http://localhost:<port>/mcp` (e.g. `http://localhost:3001/mcp`) | All addons use `host_network: true`, so they're reachable on the host's `localhost`. The `/mcp` suffix is required. |
+| **URL** | `http://localhost:<port>/mcp` (e.g. `http://localhost:3001/mcp`) | The ports are published on the Home Assistant host (node-red and influxdb use host networking), so they're reachable on the host's `localhost`. The `/mcp` suffix is required. |
 | **Auth** | `Bearer`, key = the addon's `api_key` | **Important.** Make sure the key is actually filled in. With `Bearer` and an empty key, Open WebUI sends `Authorization: Bearer ` (empty token); the `Verify Connection` button can still succeed in that state, but actual `tools/call` requests fail with 401 (see [discussion #19821](https://github.com/open-webui/open-webui/discussions/19821) / [issue #19813](https://github.com/open-webui/open-webui/issues/19813)). |
 | **Function Name Filter List** | a single comma `,` (or any non-empty value) | Open WebUI treats an empty filter list as "expose nothing", not "expose everything". A bare `,` is enough to satisfy the parser and expose all tools. Without it the tool server shows as connected but no functions appear to the LLM. |
 

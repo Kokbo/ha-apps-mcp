@@ -1,6 +1,6 @@
 # MCP InfluxDB Server
 
-Home Assistant addon for querying InfluxDB 1.8.x via a Streamable HTTP MCP server.
+Home Assistant app for querying InfluxDB 1.8.x via a Streamable HTTP MCP server.
 
 ## What it does
 
@@ -19,31 +19,6 @@ The server is served over **MCP Streamable HTTP** directly via the official Pyth
 
 All tools default `database` to the configured `influxdb_database`.
 
-## Configuration
+## Documentation
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `port` | `3004` | HTTP port for the MCP server |
-| `api_key` | `""` (**required**) | Bearer token clients must send (`Authorization: Bearer <api_key>`). The addon won't start without it |
-| `influxdb_url` | `http://localhost:8086` | InfluxDB HTTP API base URL |
-| `influxdb_database` | `homeassistant` | Default database for queries |
-| `influxdb_user` | `""` | InfluxDB username (leave empty if auth disabled) |
-| `influxdb_password` | `""` | InfluxDB password (leave empty if auth disabled) |
-
-## Example queries
-
-```
-query: SELECT mean("value") FROM "sensor.temperature" WHERE time > now() - 1h GROUP BY time(5m)
-get_recent: measurement=sensor.temperature_outside, field=value, n=20
-list_measurements: (shows all sensors recorded by HA recorder)
-```
-
-## Open WebUI connection
-
-```
-http://localhost:3004/mcp
-```
-
-Set **Auth** to `Bearer` with the addon's `api_key`. Generate a key with `openssl rand -hex 32`.
-
-**Never expose port 3004 to the internet.** With `host_network` it is reachable from your LAN, and the `api_key` is the only thing protecting it.
+Installation, options, network, backups, the Open WebUI connection and troubleshooting are in [DOCS.md](./DOCS.md), which Home Assistant also shows on the app's **Documentation** tab.

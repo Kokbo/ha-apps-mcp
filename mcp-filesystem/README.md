@@ -1,6 +1,6 @@
 # MCP Filesystem Server
 
-Home Assistant addon exposing read/write access to `/config` via a Streamable HTTP MCP server.
+Home Assistant app exposing read/write access to `/config` via a Streamable HTTP MCP server.
 
 ## What it does
 
@@ -26,27 +26,6 @@ Runs the official `@modelcontextprotocol/server-filesystem` (^2026.1.14) package
 
 The legacy `read_file` tool is also exposed (deprecated alias for `read_text_file`).
 
-## Configuration
+## Documentation
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `port` | `3001` | HTTP port for the MCP server |
-| `api_key` | `""` (**required**) | Bearer token clients must send (`Authorization: Bearer <api_key>`). The addon won't start without it |
-| `allowed_paths` | `["/config"]` | Filesystem paths the server may access |
-
-## Open WebUI connection
-
-```
-http://localhost:3001/mcp
-```
-
-Set **Auth** to `Bearer` with the addon's `api_key`. Generate a key with `openssl rand -hex 32`.
-
-**Never expose port 3001 to the internet.** With `host_network` it is reachable from your LAN, and the `api_key` is the only thing protecting it.
-
-The endpoint speaks **MCP Streamable HTTP** and accepts `Accept: application/json, text/event-stream` per the MCP spec. The server only advertises the `tools` capability; it never requests `roots/list` from the client, so it works with clients that don't implement the MCP roots protocol (e.g. Open WebUI 0.9.2).
-
-## Notes
-
-- `/config` is mounted read/write from the HA config directory.
-- Additional paths can be added to `allowed_paths`, but they must exist inside the container.
+Installation, options, network, backups, the Open WebUI connection and troubleshooting are in [DOCS.md](./DOCS.md), which Home Assistant also shows on the app's **Documentation** tab.

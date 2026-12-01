@@ -17,8 +17,21 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG = JSON.parse(readFileSync(resolve(__dirname, '..', 'package.json'), 'utf8'));
 const VERSION = PKG.version;
 
-const config = JSON.parse(readFileSync('/data/options.json', 'utf8'));
-const PORT = config.port ?? 3005;
+// Fail loudly on a missing or malformed options file. The parser's message is
+// left out on purpose: it can quote option values.
+function readOptions() {
+  try {
+    return JSON.parse(readFileSync('/data/options.json', 'utf8'));
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? 'invalid JSON' : (error.code ?? 'read error');
+    console.error(`ERROR: could not read /data/options.json (${reason}). Check the app's Configuration tab.`);
+    process.exit(1);
+  }
+}
+
+const config = readOptions();
+// Fixed container port; change the host port under the app's Network settings.
+const PORT = 3005;
 const API_KEY = String(config.api_key ?? '');
 const READ_ONLY = config.read_only !== false;
 const TENANT = String(config.tenant ?? '').trim();
@@ -44,6 +57,39 @@ if (!API_KEY) {
 if (!AZURE_ENABLED && !DEVOPS_ORG) {
   console.error('azure_enabled is off and devops_organization is empty: there is nothing to serve.');
   process.exit(1);
+}
+
+// Option values that must not reach the log (people share logs when asking
+// for help). Applied to our own lines that could contain them and to the
+// upstream servers' output, which logs the organization itself.
+const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const REDACTIONS = [
+  [DEVOPS_ORG, '<devops_organization>'],
+  [TENANT, '<tenant>'],
+]
+  .filter(([value]) => value.length > 0)
+  .map(([value, name]) => [new RegExp(escapeRegExp(value), 'gi'), name]);
+
+function redact(text) {
+  return REDACTIONS.reduce((out, [pattern, name]) => out.replace(pattern, name), text);
+}
+
+// Copy a stream to `target` line by line, redacted.
+function pipeRedacted(stream, target) {
+  let buffer = '';
+  stream.setEncoding('utf8');
+  stream.on('data', chunk => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf('\n')) !== -1) {
+      target.write(redact(buffer.slice(0, newline + 1)));
+      buffer = buffer.slice(newline + 1);
+    }
+  });
+  stream.on('end', () => {
+    if (buffer) target.write(redact(buffer));
+    buffer = '';
+  });
 }
 
 const BIN_DIR = '/app/node_modules/.bin';
@@ -114,7 +160,7 @@ class Upstream {
   }
 
   async connect() {
-    console.log(`[${this.id}] Starting ${this.command} ${this.args.join(' ')}`);
+    console.log(redact(`[${this.id}] Starting ${this.command} ${this.args.join(' ')}`));
     // Empty client capabilities: upstream never issues roots/list etc.
     const client = new Client(
       { name: `mcp-azure-proxy-${this.id}`, version: VERSION },
@@ -126,8 +172,9 @@ class Upstream {
       // Pass the full environment: the SDK's default env would drop
       // AZURE_CONFIG_DIR, which the Azure CLI credential needs.
       env: this.env,
-      stderr: 'inherit',
+      stderr: 'pipe',
     });
+    pipeRedacted(transport.stderr, process.stderr);
 
     // The SDK discards the exit code and signal; keep them so the log says
     // how the upstream stopped (SIGKILL usually means the kernel's OOM killer).
@@ -193,7 +240,7 @@ class Upstream {
       properties[key] = {
         ...properties[key],
         maximum: max,
-        description: `${properties[key].description ?? ''} (at most ${max} in this addon)`.trim(),
+        description: `${properties[key].description ?? ''} (at most ${max} in this app)`.trim(),
       };
     }
     return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
@@ -224,7 +271,7 @@ class Upstream {
 }
 
 const readOnlyNote = READ_ONLY
-  ? 'The addon runs in read-only mode: tools that create, modify or delete anything are disabled.'
+  ? 'The app runs in read-only mode: tools that create, modify or delete anything are disabled.'
   : 'Write operations are ENABLED and run with all permissions of the signed-in user: always confirm with the user before creating, modifying or deleting anything.';
 
 const upstreams = [];
@@ -311,11 +358,11 @@ function createProxyServer(up) {
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const client = up.client;
     if (!client) {
-      return errorResult(`${up.label} is not available right now (starting or restarting${up.needsAzLogin ? ', or Azure login pending' : ''}). Check the addon log.`);
+      return errorResult(`${up.label} is not available right now (starting or restarting${up.needsAzLogin ? ', or Azure login pending' : ''}). Check the app log.`);
     }
     const name = req.params.name;
     if (!up.tools.some(t => t.name === name)) {
-      return errorResult(`Tool '${name}' is not available${READ_ONLY && up.filterTool ? ' (the addon is running in read-only mode)' : ''}.`);
+      return errorResult(`Tool '${name}' is not available${READ_ONLY && up.filterTool ? ' (the app is running in read-only mode)' : ''}.`);
     }
 
     // Cap arguments that make a single call too heavy (see SEARCH_CODE_MAX_TOP).
@@ -342,10 +389,10 @@ function createProxyServer(up) {
     const truncated = truncateResult(result);
     if (truncated) {
       console.log(`[${up.id}] ${name}: result truncated ${formatCount(truncated.total)} -> ${formatCount(truncated.kept)} chars`);
-      notes.push(`Note: the addon truncated this result to the first ${formatCount(truncated.kept)} of ${formatCount(truncated.total)} characters. Narrow the query (project, repository, path, date range) or request fewer results.`);
+      notes.push(`Note: the app truncated this result to the first ${formatCount(truncated.kept)} of ${formatCount(truncated.total)} characters. Narrow the query (project, repository, path, date range) or request fewer results.`);
     }
     if (capped.length > 0) {
-      notes.push(`Note: the addon capped ${capped.join(', ')} for ${name} to limit memory use. Use skip to page through more results.`);
+      notes.push(`Note: the app capped ${capped.join(', ')} for ${name} to limit memory use. Use skip to page through more results.`);
     }
     if (notes.length > 0 && Array.isArray(result?.content)) {
       result.content = [...result.content, ...notes.map(text => ({ type: 'text', text }))];

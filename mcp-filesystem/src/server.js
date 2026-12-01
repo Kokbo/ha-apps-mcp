@@ -17,8 +17,21 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG = JSON.parse(readFileSync(resolve(__dirname, '..', 'package.json'), 'utf8'));
 const VERSION = PKG.version;
 
-const config = JSON.parse(readFileSync('/data/options.json', 'utf8'));
-const PORT = config.port ?? 3001;
+// Fail loudly on a missing or malformed options file. The parser's message is
+// left out on purpose: it can quote option values.
+function readOptions() {
+  try {
+    return JSON.parse(readFileSync('/data/options.json', 'utf8'));
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? 'invalid JSON' : (error.code ?? 'read error');
+    console.error(`ERROR: could not read /data/options.json (${reason}). Check the app's Configuration tab.`);
+    process.exit(1);
+  }
+}
+
+const config = readOptions();
+// Fixed container port; change the host port under the app's Network settings.
+const PORT = 3001;
 
 const API_KEY = String(config.api_key ?? '');
 if (!API_KEY) {
@@ -224,7 +237,7 @@ app.delete('/mcp', requireApiKey, async (req, res) => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`MCP Filesystem Streamable HTTP server listening on port ${PORT}`);
   console.log(`Endpoint: /mcp`);
-  console.log(`Allowed paths: ${ALLOWED_PATHS.join(', ')}`);
+  console.log(`allowed_paths: ${ALLOWED_PATHS.length} configured`);
   console.log(`Upstream tools: ${cachedTools.tools.map(t => t.name).join(', ')}`);
 });
 

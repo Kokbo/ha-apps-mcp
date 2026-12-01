@@ -1,0 +1,13 @@
+configuration:
+  api_key:
+    name: API key
+    description: >-
+      Bearer token that clients must send (Authorization: Bearer <key>).
+      Required; generate one with `openssl rand -hex 32`.
+  allowed_paths:
+    name: Allowed paths
+    description: >-
+      Directories inside the app the MCP tools may read and write.
+      /config is your Home Assistant configuration folder.
+network:
+  3001/tcp: MCP Streamable HTTP endpoint (/mcp)
