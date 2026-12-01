@@ -30,5 +30,10 @@ configuration:
     description: >-
       Only expose tools that don't change anything. Turn off only if you
       really need write access.
+  max_result_chars:
+    name: Max tool result size
+    description: >-
+      Largest tool result passed to the client, in characters (default
+      100000). Longer results are cut off with a note to the model.
 network:
   3005/tcp: MCP Streamable HTTP endpoints (/azure/mcp and /devops/mcp)

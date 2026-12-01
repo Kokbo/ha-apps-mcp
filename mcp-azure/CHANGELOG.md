@@ -9,6 +9,7 @@
 - Runs under Docker's init process (`init: false` removed), which cleans up finished child processes such as `az`.
 - A missing or malformed options file now stops the app with a clear message.
 - Option names and descriptions on the Configuration tab (`translations/en.yaml`).
+- Messages to the model and in the log say "app" instead of "addon" (Home Assistant renamed add-ons to apps).
 
 ## 1.1.2
 
