@@ -2,8 +2,15 @@
 # Publish a GitHub release for every app whose current version has none yet.
 #
 # Per app folder (one with config.yaml): tag "<slug>-v<version>" on the
-# commit that last changed the app's version, with that version's
-# CHANGELOG.md entry as the release notes, marked as the latest release.
+# checked-out tip of main, with that version's CHANGELOG.md entry as the
+# release notes, marked as the latest release.
+#
+# Why the tip and not the commit that set the version: GITHUB_TOKEN can't
+# create a tag on a commit whose .github/workflows differ from the default
+# branch (that needs the `workflows` permission, which GITHUB_TOKEN never
+# gets); the API answers "403 Resource not accessible by integration". The
+# tip ships the same app: CI's version check fails any change to shipped
+# files that doesn't bump the version.
 # Does nothing for an app whose tag or release already exists, so it is safe
 # to run on every push and by hand (workflow_dispatch) for the first release.
 #
@@ -48,9 +55,8 @@ for config in */config.yaml; do
     echo "${app}: no '## ${version}' entry in ${app}/CHANGELOG.md; not releasing." >&2
     exit 1
   fi
-  # The commit that set this version (falls back to HEAD).
-  target=$(git log -1 --format=%H -G '^version:' -- "${config}")
-  target=${target:-$(git rev-parse HEAD)}
+  # The checked-out tip of main (see the header for why).
+  target=$(git rev-parse HEAD)
 
   echo "${app}: releasing ${tag} at ${target:0:12}"
   if [[ "${DRY_RUN}" == true ]]; then
