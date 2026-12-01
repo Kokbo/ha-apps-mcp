@@ -1,5 +1,9 @@
 # MCP Azure Server
 
+[![Version][version-badge]](./CHANGELOG.md)
+![aarch64][aarch64-shield]
+![amd64][amd64-shield]
+
 Home Assistant app exposing Microsoft's **Azure MCP Server** and **Azure DevOps MCP Server** via Streamable HTTP MCP, authenticated as **your own account** through `az login` (device code). No service principal or client secret. Azure DevOps can optionally use a personal access token (PAT) instead of `az login`, for example when Conditional Access blocks the device-code login.
 
 See [DOCS.md](./DOCS.md) for the full setup guide (first login, Open WebUI configuration, security).
@@ -38,3 +42,7 @@ http://localhost:3005/devops/mcp   # Azure DevOps
 ```
 
 Type **MCP (Streamable HTTP)**, Auth **Bearer** = your `api_key`.
+
+[version-badge]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKokbo%2Fha-apps-mcp%2Fmain%2Fmcp-azure%2Fconfig.yaml&query=%24.version&label=version
+[aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
+[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
