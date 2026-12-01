@@ -63,6 +63,13 @@ apply_bumps() {
       jq --arg v "${next}" '.version = $v' "${addon}/package.json" > "${tmp}"
       mv "${tmp}" "${addon}/package.json"
     fi
+    # The lockfile repeats the app's own version (top level and packages[""]).
+    if [[ -f "${addon}/package-lock.json" ]]; then
+      tmp=$(mktemp)
+      jq --indent 2 --arg v "${next}" '.version = $v | .packages[""].version = $v' \
+        "${addon}/package-lock.json" > "${tmp}"
+      mv "${tmp}" "${addon}/package-lock.json"
+    fi
     changelog="${addon}/CHANGELOG.md"
     [[ -f "${changelog}" ]] || printf '# Changelog\n' > "${changelog}"
     tmp=$(mktemp)

@@ -1,0 +1,64 @@
+name: Version bump & release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mcp-*/**"
+  # For the first release of each app, or to retry a failed release.
+  workflow_dispatch:
+
+permissions: {}
+
+# Serialize runs so two merges in a row can't race on the version files or
+# the tags. Never cancel: a cancelled run could skip a bump or a release.
+concurrency:
+  group: version-bump-release
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump versions after Renovate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the bump commit to main
+      pull-requests: read # find the PR a commit belongs to
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          # zizmor: ignore[artipacked] this job pushes the bump commit with git
+          persist-credentials: true
+
+      - name: Bump apps touched by a Renovate PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/bump-after-renovate.sh
+
+  # In the same workflow as the bump: a push made with GITHUB_TOKEN starts no
+  # other workflows, so a separate release workflow would never see the bump.
+  release:
+    name: Release new app versions
+    needs: bump
+    if: ${{ !cancelled() && (needs.bump.result == 'success' || needs.bump.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create tags and releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main as it is now, including a bump commit the job above pushed.
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create missing tags and releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .github/scripts/release.sh
