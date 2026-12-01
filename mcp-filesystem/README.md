@@ -1,5 +1,9 @@
 # MCP Filesystem Server
 
+[![Version][version-badge]](./CHANGELOG.md)
+![aarch64][aarch64-shield]
+![amd64][amd64-shield]
+
 Home Assistant app exposing read/write access to `/config` via a Streamable HTTP MCP server.
 
 ## What it does
@@ -29,3 +33,7 @@ The legacy `read_file` tool is also exposed (deprecated alias for `read_text_fil
 ## Documentation
 
 Installation, options, network, backups, the Open WebUI connection and troubleshooting are in [DOCS.md](./DOCS.md), which Home Assistant also shows on the app's **Documentation** tab.
+
+[version-badge]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKokbo%2Fha-apps-mcp%2Fmain%2Fmcp-filesystem%2Fconfig.yaml&query=%24.version&label=version
+[aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
+[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
