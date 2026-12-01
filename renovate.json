@@ -7,6 +7,10 @@
   ],
   "timezone": "Europe/Amsterdam",
   "platformAutomerge": false,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "description": "Refresh the apps' package-lock.json files once a week; reviewed, not automerged"
+  },
   "packageRules": [
     {
       "description": "One PR for all GitHub Actions updates, once a release has aged a few days",
@@ -19,6 +23,23 @@
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
       "automerge": true
+    },
+    {
+      "description": "Base images: patch and digest updates automerge, because CI builds and smoke-tests every image. Minor and major updates (a new Node or Python line) wait for review",
+      "matchDatasources": ["docker"],
+      "matchManagers": ["dockerfile"],
+      "matchUpdateTypes": ["patch", "digest"],
+      "automerge": true
+    },
+    {
+      "description": "Base images: digest updates have no release timestamp; don't hold them back for it",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "App dependencies (npm, PyPI): wait a week before adopting a new release",
+      "matchDatasources": ["npm", "pypi"],
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "Pin Python requirements so every update arrives as a reviewable, CI-tested PR",
@@ -35,6 +56,20 @@
       "description": "Azure CLI: wait until the apt package for a new release is published",
       "matchDepNames": ["Azure/azure-cli"],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "CI tools pinned in workflow env (actionlint, yamllint, Trivy): wait a week, never automerge",
+      "matchFileNames": [".github/workflows/**"],
+      "matchManagers": ["custom.regex"],
+      "minimumReleaseAge": "7 days",
+      "automerge": false
+    },
+    {
+      "description": "Trivy is installed with a pinned checksum that Renovate can't update",
+      "matchDepNames": ["aquasecurity/trivy"],
+      "prBodyNotes": [
+        "Before merging: set `TRIVY_SHA256` in `.github/workflows/ci.yml` to the `Linux-64bit.tar.gz` line of this release's `trivy_<version>_checksums.txt`. Until then the Trivy step fails on the checksum."
+      ]
     }
   ],
   "customManagers": [
